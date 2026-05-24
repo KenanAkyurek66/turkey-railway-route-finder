@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Turkey Railway Route Finder</title>
+
+  <script src="https://unpkg.com/three"></script>
+  <script src="https://unpkg.com/globe.gl"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #020617;
+      color: white;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    #globeViz {
+      width: 100%;
+      height: 100%;
+    }
+
+    .panel {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 360px;
+      z-index: 10;
+      padding: 20px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(12px);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      font-size: 12px;
+      font-weight: bold;
+      margin-bottom: 14px;
+    }
+
+    .panel h1 {
+      font-size: 28px;
+      line-height: 1.15;
+      margin-bottom: 10px;
+    }
+
+    .panel p {
+      color: #cbd5e1;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    .card {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .card h2 {
+      font-size: 17px;
+      margin-bottom: 10px;
+      color: #f8fafc;
+    }
+
+    .control-group {
+      margin-bottom: 14px;
+    }
+
+    .control-group label {
+      display: block;
+      margin-bottom: 7px;
+      font-size: 14px;
+      color: #e2e8f0;
+      font-weight: bold;
+    }
+
+    .control-group select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: none;
+      outline: none;
+      background: #334155;
+      color: white;
+      font-size: 14px;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .button-row button {
+      flex: 1;
+      padding: 11px 12px;
+      border: none;
+      border-radius: 10px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    #findRouteBtn {
+      background: #2563eb;
+      color: white;
+    }
+
+    #findRouteBtn:hover {
+      background: #1d4ed8;
+    }
+
+    #resetBtn {
+      background: #475569;
+      color: white;
+    }
+
+    #resetBtn:hover {
+      background: #334155;
+    }
+
+    .result-line {
+      margin-top: 8px;
+      color: #e2e8f0;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .route-text {
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      color: #e2e8f0;
+      font-size: 14px;
+    }
+
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .legend-line {
+      width: 26px;
+      height: 4px;
+      border-radius: 999px;
+      display: inline-block;
+      background: #ff4d4d;
+    }
+
+    .hint {
+      position: absolute;
+      left: 20px;
+      bottom: 20px;
+      z-index: 10;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255,255,255,0.08);
+      color: #cbd5e1;
+      font-size: 13px;
+    }
+
+    .marker-wrap {
+      position: relative;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
+
+    .marker-dot {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 1.2px solid rgba(255,255,255,0.9);
+      box-shadow: 0 0 8px rgba(255,255,255,0.16);
+    }
+
+    .marker-label {
+      position: absolute;
+      left: 0;
+      top: 0;
+      font-size: 10px;
+      font-weight: bold;
+      color: #e5eefc;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      padding: 2px 5px;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+
+    .marker-label.path-label {
+      background: rgba(30, 41, 59, 0.95);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="panel">
+      <div class="badge">Graph Theory Project</div>
+      <h1>Turkey Railway Route Finder</h1>
+      <p>
+        This project finds the shortest railway route between Turkish cities.
+      </p>
+
+      <div class="card">
+        <h2>Controls</h2>
+
+        <div class="control-group">
+          <label for="startCity">Start City</label>
+          <select id="startCity"></select>
+        </div>
+
+        <div class="control-group">
+          <label for="endCity">Destination City</label>
+          <select id="endCity"></select>
+        </div>
+
+        <div class="button-row">
+          <button id="findRouteBtn">Find Route</button>
+          <button id="resetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Result</h2>
+        <div class="result-line"><strong>Optimization:</strong> Shortest distance</div>
+        <div class="result-line"><strong>Weights:</strong> Distance in km</div>
+        <div class="result-line"><strong>Route:</strong> <span id="routeText" class="route-text">-</span></div>
+        <div class="result-line"><strong>Total Distance:</strong> <span id="distanceText">-</span></div>
+        <div class="result-line"><strong>Transfers:</strong> <span id="transferText">-</span></div>
+      </div>
+
+      <div class="card">
+        <h2>Legend</h2>
+
+        <div class="legend-item">
+          <span class="legend-dot" style="background:#22c55e;"></span>
+          <span>Start city</span>
+        </div>
+
+        <div class="legend-item">
+          <span class="legend-dot" style="background:#fb923c;"></span>
+          <span>Destination city</span>
+        </div>
+
+        <div class="legend-item">
+          <span class="legend-dot" style="background:#facc15;"></span>
+          <span>Intermediate city</span>
+        </div>
+
+        <div class="legend-item">
+          <span class="legend-dot" style="background:#38bdf8;"></span>
+          <span>Other city</span>
+        </div>
+
+        <div class="legend-item">
+          <span class="legend-line"></span>
+          <span>Shortest route</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="globeViz"></div>
+
+    <div class="hint">
+      Mouse wheel zoom is enabled
+    </div>
+  </div>
+
+  <script>
+    const cities = {
+      Istanbul:   { lat: 41.0082, lng: 28.9784, label: "Istanbul",   dx: -34, dy: -26 },
+      Bursa:      { lat: 40.1950, lng: 29.0600, label: "Bursa",      dx: -18, dy: -20 },
+      Izmir:      { lat: 38.4237, lng: 27.1428, label: "Izmir",      dx: -34, dy: -6  },
+      Eskisehir:  { lat: 39.7767, lng: 30.5206, label: "Eskisehir",  dx: -18, dy: -18 },
+      Ankara:     { lat: 39.9334, lng: 32.8597, label: "Ankara",     dx: -10, dy: -20 },
+      Konya:      { lat: 37.8746, lng: 32.4932, label: "Konya",      dx: -26, dy:  6  },
+      Samsun:     { lat: 41.2867, lng: 36.3300, label: "Samsun",     dx: -18, dy: -24 },
+      Trabzon:    { lat: 41.0015, lng: 39.7178, label: "Trabzon",    dx:  10, dy: -20 },
+      Sivas:      { lat: 39.7477, lng: 37.0179, label: "Sivas",      dx:  10, dy: -12 },
+      Erzurum:    { lat: 39.9043, lng: 41.2679, label: "Erzurum",    dx:  14, dy: -12 },
+      Kayseri:    { lat: 38.7225, lng: 35.4875, label: "Kayseri",    dx:  12, dy: -10 },
+      Adana:      { lat: 36.9914, lng: 35.3308, label: "Adana",      dx: -10, dy:  8  },
+      Gaziantep:  { lat: 37.0662, lng: 37.3833, label: "Gaziantep",  dx:  14, dy:  2  },
+      Diyarbakir: { lat: 37.9144, lng: 40.2306, label: "Diyarbakir", dx:  14, dy:  2  },
+      Van:        { lat: 38.5012, lng: 43.3730, label: "Van",        dx:  10, dy: -18 },
+      Kars:       { lat: 40.6013, lng: 43.0975, label: "Kars",       dx:  10, dy: -20 }
+    };
+
+    const graph = {
+      Istanbul:   { Bursa: 155, Eskisehir: 300 },
+      Bursa:      { Istanbul: 155, Eskisehir: 190, Izmir: 330 },
+      Izmir:      { Bursa: 330 },
+      Eskisehir:  { Istanbul: 300, Bursa: 190, Ankara: 235, Konya: 330 },
+      Ankara:     { Eskisehir: 235, Konya: 260, Sivas: 440, Samsun: 410 },
+      Konya:      { Eskisehir: 330, Ankara: 260, Adana: 350, Kayseri: 300 },
+      Samsun:     { Ankara: 410, Sivas: 380, Trabzon: 330 },
+      Trabzon:    { Samsun: 330, Sivas: 300, Erzurum: 190 },
+      Sivas:      { Ankara: 440, Samsun: 380, Trabzon: 300, Kayseri: 190, Erzurum: 440, Diyarbakir: 280 },
+      Erzurum:    { Trabzon: 190, Sivas: 440, Kars: 210, Van: 380, Diyarbakir: 330 },
+      Kayseri:    { Konya: 300, Sivas: 190, Adana: 300, Gaziantep: 310 },
+      Adana:      { Konya: 350, Kayseri: 300, Gaziantep: 220 },
+      Gaziantep:  { Adana: 220, Kayseri: 310, Diyarbakir: 330 },
+      Diyarbakir: { Gaziantep: 330, Sivas: 280, Erzurum: 330, Van: 380 },
+      Van:        { Diyarbakir: 380, Erzurum: 380, Kars: 420 },
+      Kars:       { Erzurum: 210, Van: 420 }
+    };
+
+    const cityNames = Object.keys(cities);
+    const startCityEl = document.getElementById("startCity");
+    const endCityEl = document.getElementById("endCity");
+    const routeTextEl = document.getElementById("routeText");
+    const distanceTextEl = document.getElementById("distanceText");
+    const transferTextEl = document.getElementById("transferText");
+    const findRouteBtn = document.getElementById("findRouteBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    function fillSelects() {
+      cityNames.forEach(name => {
+        const option1 = document.createElement("option");
+        option1.value = name;
+        option1.textContent = name;
+        startCityEl.appendChild(option1);
+
+        const option2 = document.createElement("option");
+        option2.value = name;
+        option2.textContent = name;
+        endCityEl.appendChild(option2);
+      });
+
+      startCityEl.value = "Istanbul";
+      endCityEl.value = "Gaziantep";
+    }
+
+    function dijkstra(graph, start, end) {
+      const distances = {};
+      const previous = {};
+      const unvisited = new Set();
+
+      for (const node in graph) {
+        distances[node] = Infinity;
+        previous[node] = null;
+        unvisited.add(node);
+      }
+
+      distances[start] = 0;
+
+      while (unvisited.size > 0) {
+        let current = null;
+
+        for (const node of unvisited) {
+          if (current === null || distances[node] < distances[current]) {
+            current = node;
+          }
+        }
+
+        if (current === null || distances[current] === Infinity) break;
+        if (current === end) break;
+
+        unvisited.delete(current);
+
+        for (const neighbor in graph[current]) {
+          if (!unvisited.has(neighbor)) continue;
+
+          const newDistance = distances[current] + graph[current][neighbor];
+
+          if (newDistance < distances[neighbor]) {
+            distances[neighbor] = newDistance;
+            previous[neighbor] = current;
+          }
+        }
+      }
+
+      const path = [];
+      let currentNode = end;
+
+      while (currentNode !== null) {
+        path.unshift(currentNode);
+        currentNode = previous[currentNode];
+      }
+
+      if (path[0] !== start) {
+        return { path: [], distance: Infinity };
+      }
+
+      return { path, distance: distances[end] };
+    }
+
+    function getMarkerData(start = "", end = "", routePath = [], showAllLabels = true) {
+      return cityNames.map(name => ({
+        name,
+        lat: cities[name].lat,
+        lng: cities[name].lng,
+        text: cities[name].label,
+        dx: cities[name].dx,
+        dy: cities[name].dy,
+        isStart: name === start,
+        isEnd: name === end,
+        isPath: routePath.includes(name),
+        showLabel: showAllLabels || routePath.includes(name)
+      }));
+    }
+
+    function buildRouteArcs(path) {
+      const arcs = [];
+
+      for (let i = 0; i < path.length - 1; i++) {
+        const from = cities[path[i]];
+        const to = cities[path[i + 1]];
+
+        arcs.push({
+          startLat: from.lat,
+          startLng: from.lng,
+          endLat: to.lat,
+          endLng: to.lng
+        });
+      }
+
+      return arcs;
+    }
+
+    const globe = Globe()(document.getElementById("globeViz"))
+      .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg")
+      .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
+      .backgroundImageUrl("https://unpkg.com/three-globe/example/img/night-sky.png")
+      .showAtmosphere(true)
+      .atmosphereColor("#60a5fa")
+      .atmosphereAltitude(0.12)
+      .pointsData([])
+      .htmlElementsData([])
+      .htmlLat("lat")
+      .htmlLng("lng")
+      .htmlAltitude(0.001)
+      .htmlElement(d => {
+        const wrap = document.createElement("div");
+        wrap.className = "marker-wrap";
+
+        const dot = document.createElement("div");
+        dot.className = "marker-dot";
+
+        let dotColor = "#38bdf8";
+        let dotSize = 7;
+
+        if (d.isStart) {
+          dotColor = "#22c55e";
+          dotSize = 9;
+        } else if (d.isEnd) {
+          dotColor = "#fb923c";
+          dotSize = 9;
+        } else if (d.isPath) {
+          dotColor = "#facc15";
+          dotSize = 8;
+        }
+
+        dot.style.background = dotColor;
+        dot.style.width = dotSize + "px";
+        dot.style.height = dotSize + "px";
+        wrap.appendChild(dot);
+
+        if (d.showLabel) {
+          const label = document.createElement("div");
+          label.className = d.isPath ? "marker-label path-label" : "marker-label";
+          label.textContent = d.text;
+          label.style.transform = `translate(${d.dx}px, ${d.dy}px)`;
+          wrap.appendChild(label);
+        }
+
+        return wrap;
+      })
+      .arcsData([])
+      .arcStartLat("startLat")
+      .arcStartLng("startLng")
+      .arcEndLat("endLat")
+      .arcEndLng("endLng")
+      .arcColor(() => "#ff4d4d")
+      .arcStroke(0.22)
+      .arcAltitude(0.001)
+      .arcDashLength(1)
+      .arcDashGap(0)
+      .arcDashAnimateTime(0)
+      .ringsData([]);
+
+    globe.renderer().setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const controls = globe.controls();
+    controls.autoRotate = false;
+    controls.enablePan = false;
+    controls.enableZoom = true;
+    controls.zoomSpeed = 1.2;
+    controls.minDistance = 90;
+    controls.maxDistance = 260;
+
+    const focusView = { lat: 39.0, lng: 42.0, altitude: 0.60 };
+
+    function focusTurkey(initial = false) {
+      globe.pointOfView(focusView, initial ? 1800 : 800);
+    }
+
+    function renderDefault() {
+      globe
+        .htmlElementsData(getMarkerData("", "", [], true))
+        .arcsData([])
+        .ringsData([]);
+
+      routeTextEl.textContent = "-";
+      distanceTextEl.textContent = "-";
+      transferTextEl.textContent = "-";
+    }
+
+    fillSelects();
+    renderDefault();
+    focusTurkey(true);
+
+    findRouteBtn.addEventListener("click", () => {
+      const start = startCityEl.value;
+      const end = endCityEl.value;
+
+      if (start === end) {
+        alert("Start city and destination city cannot be the same.");
+        return;
+      }
+
+      const result = dijkstra(graph, start, end);
+
+      if (result.path.length === 0) {
+        alert("No route found.");
+        return;
+      }
+
+      const routePath = result.path;
+      const totalDistance = result.distance;
+      const transfers = Math.max(routePath.length - 2, 0);
+
+      globe
+        .htmlElementsData(getMarkerData(start, end, routePath, false))
+        .arcsData(buildRouteArcs(routePath))
+        .ringsData([]);
+
+      routeTextEl.textContent = routePath.join(" -> ");
+      distanceTextEl.textContent = `${totalDistance.toLocaleString()} km`;
+      transferTextEl.textContent = transfers;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      startCityEl.value = "Istanbul";
+      endCityEl.value = "Gaziantep";
+      renderDefault();
+      focusTurkey(false);
+    });
+  </script>
+</body>
+</html>
